@@ -1,0 +1,26 @@
+# Environment & Secrets (NEVER commit .env)
+.env
+.env.local
+*.env
+!.env.example
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+
+# Live simulator runtime folders
+live_hub/
+*.db
+*.sqlite3
+
+# Private study guides
+guides/
+study_guides/
