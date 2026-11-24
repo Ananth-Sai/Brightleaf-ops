@@ -92,9 +92,7 @@ class HubSimulator:
                 data = json.loads(self.state_file.read_text(encoding="utf-8"))
                 self.emitted_files = data.get("emitted_files", [])
                 for store in VALID_STORES:
-                    self.applied_change_ids[store] = set(
-                        data.get("applied_change_ids", {}).get(store, [])
-                    )
+                    self.applied_change_ids[store] = set(data.get("applied_change_ids", {}).get(store, []))
             except (OSError, json.JSONDecodeError):
                 pass
 
@@ -205,7 +203,8 @@ class HubSimulator:
         """Poll inbox/, ignore *.tmp, validate change files, and write ACK or REJ to outbox/."""
         results: list[Path] = []
         candidates = sorted(
-            p for p in self.inbox_dir.iterdir()
+            p
+            for p in self.inbox_dir.iterdir()
             if p.is_file() and not p.name.endswith(".tmp") and not p.name.startswith(".")
         )
         for path in candidates:
@@ -451,9 +450,7 @@ class HubSimulator:
 
         return {**base_info, "result": "APPLIED"}
 
-    def _write_rej(
-        self, store_id: str, change_id: str, processed: str, error_code: str, message: str
-    ) -> Path:
+    def _write_rej(self, store_id: str, change_id: str, processed: str, error_code: str, message: str) -> Path:
         rej_root = ET.Element(
             "ChangeReject",
             {
@@ -487,18 +484,14 @@ class HubSimulator:
         self._load_catalogs()
         self.log("RESET live_hub/ state cleared")
 
-    def run_loop(
-        self, days_per_minute: float = 1.0, max_files: int | None = None
-    ) -> int:
+    def run_loop(self, days_per_minute: float = 1.0, max_files: int | None = None) -> int:
         """Continuously emit outbox files and poll inbox/."""
         total_files = len(self.get_ordered_source_files())
         # 14 business days across total_files -> interval per file in seconds
         files_per_day = max(total_files / 14.0, 1.0)
         interval_sec = 60.0 / (days_per_minute * files_per_day) if days_per_minute > 0 else 0.0
 
-        self.log(
-            f"START simulator (days_per_minute={days_per_minute}, interval={interval_sec:.2f}s)"
-        )
+        self.log(f"START simulator (days_per_minute={days_per_minute}, interval={interval_sec:.2f}s)")
         emitted_this_run = 0
         try:
             while True:
@@ -522,11 +515,7 @@ class HubSimulator:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    default_src = (
-        Path(__file__).resolve().parents[2]
-        / "data_package-20261123T103445Z-1-001"
-        / "data_package"
-    )
+    default_src = Path(__file__).resolve().parents[2] / "data_package-20261123T103445Z-1-001" / "data_package"
     default_live = Path(__file__).resolve().parents[1] / "live_hub"
 
     parser = argparse.ArgumentParser(description="Brightleaf Market In-Store Hub Simulator")

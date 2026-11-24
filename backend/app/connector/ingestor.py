@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import hashlib
+from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 
 from sqlalchemy.orm import Session
@@ -30,6 +32,7 @@ from app.db.models import (
     ImportLog,
     Item,
     PriceChangeBatch,
+    PriceChangeItem,
     QuarantinedFile,
     ShiftSummary,
     Staff,
@@ -368,22 +371,31 @@ def _ingest_tlog(db: Session, filename: str, fhash: str, content: str) -> str:
                     account_id=ntn.account_id,
                 )
             )
-            if (
-                ntn.tender_type == "ACCOUNT"
-                and ntn.account_id
-                and ntx.status == "COMPLETED"
-                and ntn.account_id in known_accounts
-            ):
-                db.add(
-                    BusinessAccountCharge(
-                        account_id=ntn.account_id,
-                        transaction_id=tx_row.id,
-                        store_id=batch.store_id,
-                        business_date=batch.business_date,
-                        amount=ntn.amount,
-                        charge_type="CHARGE",
+            if ntn.tender_type == "ACCOUNT" and ntn.account_id:
+                if known_accounts and ntn.account_id not in known_accounts:
+                    tx_row.is_flagged = True
+                    flagged_count += 1
+                    db.add(
+                        FlaggedRecord(
+                            store_id=batch.store_id,
+                            source_file=filename,
+                            transaction_seq=ntx.seq,
+                            entity_type="ACCOUNT",
+                            reference_value=ntn.account_id,
+                            reason=f"Unknown business account '{ntn.account_id}'",
+                        )
                     )
-                )
+                elif ntx.status == "COMPLETED" and ntn.account_id in known_accounts:
+                    db.add(
+                        BusinessAccountCharge(
+                            account_id=ntn.account_id,
+                            transaction_id=tx_row.id,
+                            store_id=batch.store_id,
+                            business_date=batch.business_date,
+                            amount=ntn.amount,
+                            charge_type="CHARGE",
+                        )
+                    )
 
         for ncd in ntx.cash_drops:
             db.add(
@@ -514,15 +526,22 @@ def _ingest_eod(db: Session, filename: str, fhash: str, content: str) -> str:
 
 def _ingest_ack_rej(db: Session, filename: str, fhash: str, content: str, ftype: str) -> str:
     res = parse_ack_or_rej_xml(content)
-    batch = db.get(PriceChangeBatch, res.change_id)
+    batch_id = res.change_id
+    batch = db.get(PriceChangeBatch, batch_id)
+    if batch is not None and batch.store_id != res.store_id:
+        batch_id = f"{res.change_id}-{res.store_id}"
+        batch = db.get(PriceChangeBatch, batch_id)
+
+    now_utc = datetime.now(UTC)
     if not batch:
         batch = PriceChangeBatch(
-            change_id=res.change_id,
+            change_id=batch_id,
             store_id=res.store_id,
             status=res.result,
             error_code=res.error_code,
             error_message=res.error_message,
             xml_filename=f"{res.change_id}.xml",
+            ack_at=now_utc,
         )
         db.add(batch)
         db.flush()
@@ -530,6 +549,7 @@ def _ingest_ack_rej(db: Session, filename: str, fhash: str, content: str, ftype:
         batch.status = res.result
         batch.error_code = res.error_code
         batch.error_message = res.error_message
+        batch.ack_at = now_utc
 
     if res.kind == "REJ":
         for item in batch.items:
@@ -541,25 +561,57 @@ def _ingest_ack_rej(db: Session, filename: str, fhash: str, content: str, ftype:
         for ir in res.item_results:
             key = (ir["code"], ir["variant"], ir["action"])
             target = existing_items.get(key)
+            catalog_item = (
+                db.query(Item)
+                .filter_by(
+                    store_id=res.store_id,
+                    item_code=ir["code"],
+                    variant=ir["variant"] or "000",
+                )
+                .first()
+            )
             if target:
                 target.status = ir["result"]
                 target.error_code = ir["error_code"]
                 target.error_message = ir["error_message"]
-            if ir["result"] == "APPLIED":
-                catalog_item = (
-                    db.query(Item)
-                    .filter_by(
-                        store_id=res.store_id,
-                        item_code=ir["code"],
-                        variant=ir["variant"] or "000",
-                    )
-                    .first()
+            else:
+                target = PriceChangeItem(
+                    change_id=batch.change_id,
+                    action=ir["action"] or "update",
+                    item_code=ir["code"],
+                    variant=ir["variant"] or "",
+                    description=catalog_item.description if catalog_item else None,
+                    dept_code=catalog_item.dept_code if catalog_item else None,
+                    old_price=catalog_item.price if catalog_item else None,
+                    new_price=catalog_item.price if catalog_item else None,
+                    status=ir["result"],
+                    error_code=ir["error_code"],
+                    error_message=ir["error_message"],
                 )
+                db.add(target)
+
+            if ir["result"] == "APPLIED":
                 if catalog_item and target:
                     if target.action == "update" and target.new_price is not None:
                         catalog_item.price = target.new_price
                     elif target.action == "deactivate":
                         catalog_item.active = False
+                elif catalog_item is None and target and target.action == "add":
+                    db.add(
+                        Item(
+                            store_id=res.store_id,
+                            item_code=target.item_code,
+                            variant=target.variant or "000",
+                            description=target.description or target.item_code,
+                            dept_code=target.dept_code or "10",
+                            price=target.new_price or Decimal("1.00"),
+                            tax_group_code=target.tax_group_code or "T0",
+                            min_age=target.min_age or 0,
+                            unit=target.unit or "EA",
+                            containers=target.containers or 0,
+                            active=True,
+                        )
+                    )
 
     db.add(
         ImportLog(

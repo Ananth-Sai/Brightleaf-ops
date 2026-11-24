@@ -60,7 +60,14 @@ def reconcile_store_day(db: Session, store_id: str, business_date: date) -> dict
         if txs
         else []
     )
-    non_item_flags = [f for f in flagged_records if f.entity_type in ("DEPARTMENT", "DEVICE", "STAFF")]
+    non_item_flags = [
+        f
+        for f in flagged_records
+        if f.entity_type in ("DEPARTMENT", "DEVICE", "STAFF", "ACCOUNT")
+    ]
+    flagged_depts = {
+        f.reference_value for f in non_item_flags if f.entity_type == "DEPARTMENT"
+    }
 
     # Recompute exact totals from completed SALE and REFUND transactions
     comp_tx_count = 0
@@ -202,12 +209,15 @@ def reconcile_store_day(db: Session, store_id: str, business_date: date) -> dict
                 explanations.append(f"Department {dcode} ({dname}) mismatch (+${diff}): {note}")
             elif dcode == "90" and diff == comp_gc:
                 note = "Gift card load erroneously reported by hub as Department 90 sales."
+        is_flagged_dept = dcode in flagged_depts
+        if is_flagged_dept and not note:
+            note = f"Unknown department '{dcode}' not in store price list (flagged for review)."
         dept_lines.append(
             make_line(
                 f"Dept {dcode} — {dname}",
                 cmp_val,
                 rep_val,
-                force_review=has_quarantine and diff != Decimal("0.00"),
+                force_review=(has_quarantine and diff != Decimal("0.00")) or is_flagged_dept,
                 note=note,
             )
         )

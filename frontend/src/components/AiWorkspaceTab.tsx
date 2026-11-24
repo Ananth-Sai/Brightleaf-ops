@@ -99,6 +99,27 @@ export const AiWorkspaceTab: React.FC<AiWorkspaceTabProps> = ({ storeId }) => {
     });
   };
 
+  const updateMatchCandidate = (lineIdx: number, itemIdStr: string) => {
+    if (!extracted) return;
+    const nextLines = [...extracted.lines];
+    const line = { ...nextLines[lineIdx] };
+    if (!itemIdStr) {
+      line.matched_item = null;
+      line.is_new_item = true;
+    } else {
+      const chosen = (line.candidates || []).find(
+        (c: any) => String(c.item_id) === itemIdStr
+      );
+      if (chosen) {
+        line.matched_item = chosen;
+        line.match_confidence = chosen.confidence;
+        line.is_new_item = false;
+      }
+    }
+    nextLines[lineIdx] = line;
+    setExtracted({ ...extracted, lines: nextLines });
+  };
+
   const handleSavePurchase = async () => {
     if (!extracted) return;
     setErrorMsg(null);
@@ -338,6 +359,78 @@ export const AiWorkspaceTab: React.FC<AiWorkspaceTabProps> = ({ storeId }) => {
                 </button>
               </div>
 
+              <div className="grid grid-cols-2 md:grid-cols-5 gap-3 bg-slate-50 border border-slate-200 rounded-md p-3 text-xs">
+                <div>
+                  <label className="block text-slate-500 mb-1">Supplier Name</label>
+                  <input
+                    type="text"
+                    value={extracted.supplier_name}
+                    onChange={(e) =>
+                      setExtracted({ ...extracted, supplier_name: e.target.value })
+                    }
+                    className="w-full border border-slate-300 rounded px-2 py-1 bg-white font-medium"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-500 mb-1">Invoice Number</label>
+                  <input
+                    type="text"
+                    value={extracted.invoice_number}
+                    onChange={(e) =>
+                      setExtracted({ ...extracted, invoice_number: e.target.value })
+                    }
+                    className="w-full border border-slate-300 rounded px-2 py-1 bg-white font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-500 mb-1">Invoice Date</label>
+                  <input
+                    type="text"
+                    value={extracted.invoice_date}
+                    onChange={(e) =>
+                      setExtracted({ ...extracted, invoice_date: e.target.value })
+                    }
+                    className="w-full border border-slate-300 rounded px-2 py-1 bg-white font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-500 mb-1">Fees / Deposits ($)</label>
+                  <input
+                    type="text"
+                    value={extracted.fees}
+                    onChange={(e) => {
+                      const f = Number(e.target.value) || 0;
+                      const sub = Number(extracted.computed_subtotal) || 0;
+                      const d = Number(extracted.discounts) || 0;
+                      setExtracted({
+                        ...extracted,
+                        fees: e.target.value,
+                        computed_invoice_total: (sub + f - d).toFixed(2),
+                      });
+                    }}
+                    className="w-full border border-slate-300 rounded px-2 py-1 bg-white font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-500 mb-1">Discounts ($)</label>
+                  <input
+                    type="text"
+                    value={extracted.discounts}
+                    onChange={(e) => {
+                      const d = Number(e.target.value) || 0;
+                      const sub = Number(extracted.computed_subtotal) || 0;
+                      const f = Number(extracted.fees) || 0;
+                      setExtracted({
+                        ...extracted,
+                        discounts: e.target.value,
+                        computed_invoice_total: (sub + f - d).toFixed(2),
+                      });
+                    }}
+                    className="w-full border border-slate-300 rounded px-2 py-1 bg-white font-mono"
+                  />
+                </div>
+              </div>
+
               {extracted.math_warnings?.length > 0 && (
                 <div className="bg-amber-50 border border-amber-200 rounded-md p-3.5 text-xs text-amber-900 space-y-1">
                   <div className="font-semibold">
@@ -441,22 +534,38 @@ export const AiWorkspaceTab: React.FC<AiWorkspaceTabProps> = ({ storeId }) => {
                           )}
                         </td>
                         <td className="py-2 px-2.5">
+                          <select
+                            value={
+                              ln.matched_item
+                                ? String(ln.matched_item.item_id)
+                                : ""
+                            }
+                            onChange={(e) =>
+                              updateMatchCandidate(idx, e.target.value)
+                            }
+                            className="w-56 border border-slate-300 rounded px-1.5 py-1 bg-white text-xs font-medium"
+                          >
+                            <option value="">
+                              -- Flag as New Item / Supply --
+                            </option>
+                            {(ln.candidates || []).map((c: any) => (
+                              <option key={c.item_id} value={String(c.item_id)}>
+                                {c.description} ({c.item_code} ·{" "}
+                                {Math.round(c.confidence * 100)}%)
+                              </option>
+                            ))}
+                          </select>
                           {ln.matched_item ? (
-                            <div>
-                              <div className="font-medium text-slate-900">
-                                {ln.matched_item.description}
-                              </div>
-                              <div className="font-mono text-[10px] text-teal-800">
-                                {ln.matched_item.item_code} · Conf:{" "}
-                                {Math.round(ln.match_confidence * 100)}% (
-                                {ln.matched_item.match_type})
-                              </div>
+                            <div className="font-mono text-[10px] text-teal-800 mt-0.5">
+                              {ln.matched_item.item_code} · Conf:{" "}
+                              {Math.round((ln.match_confidence || 0) * 100)}% (
+                              {ln.matched_item.match_type})
                             </div>
                           ) : (
-                            <span className="inline-block px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-medium text-[11px]">
-                              NEW ITEM / SUPPLY (Conf:{" "}
+                            <div className="text-[10px] text-amber-800 font-medium mt-0.5">
+                              Flagged as new item (top candidate conf:{" "}
                               {Math.round((ln.match_confidence || 0) * 100)}%)
-                            </span>
+                            </div>
                           )}
                         </td>
                         <td className="py-2 px-2.5 text-right">

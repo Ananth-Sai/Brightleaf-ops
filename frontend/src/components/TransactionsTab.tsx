@@ -49,6 +49,12 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({
   };
 
   useEffect(() => {
+    setStoreId(defaultStoreId);
+    setStartDate(defaultDate);
+    setEndDate(defaultDate);
+  }, [defaultStoreId, defaultDate]);
+
+  useEffect(() => {
     loadTransactions();
   }, [storeId, startDate, endDate, deptCode, tenderType, eventType, flaggedOnly]);
 
