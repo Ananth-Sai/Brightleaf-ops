@@ -1,0 +1,30 @@
+# One-Page Technical Summary — Brightleaf Market Operations Platform
+
+## 1. Architecture
+The system separates the in-store hardware simulation from the central operations platform across three decoupled layers:
+1. **Standalone Hub Simulator (`simulator/sim.py`)**: A pure-Python process with zero imports from the platform codebase. It replays the 14 days of `BL01` and `BL02` files into `live_hub/outbox/` in logical timestamp order at configurable speed, polls `live_hub/inbox/` (ignoring `*.tmp` partial writes), enforces all Section 7.1 validation rules (`E301`–`E410` and `ALREADY_APPLIED`), updates its store price lists, and writes `ACK_*` / `REJ_*` files back to `outbox/`.
+2. **Backend & Connector (`backend/app/`)**: A FastAPI + SQLAlchemy 2.0 application backed by PostgreSQL (with automatic local SQLite fallback when Docker is offline).
+   - **Unified Parser Layer (`app/connector/parsers.py`)**: Normalizes both Format v2 (XML, decimal strings, 2-digit department codes) and Format v3 (JSON, integer `Minor` cents, ISO-8601 timestamps, 3-digit department codes) into common internal dataclasses (`NormalizedBatch`, `NormalizedEodSummary`, `NormalizedShiftSummary`) so adding a future v4 format requires only a new parser function.
+   - **Non-Destructive Idempotent Ingestor (`app/connector/ingestor.py`)**: Polls `outbox/` without deleting, moving, or locking files. Enforces file-hash and transaction-level `(store_id, seq)` idempotency, quarantines unparseable files (`TLOG_BL02_000047.xml` and `TLOG_BL01_000079.json`), and retains records with unknown references (`ITEM`, `DEPARTMENT 77`, `DEVICE R9`) while logging them in `flagged_records`.
+   - **Exact Decimal Reconciliation Engine (`app/services/reconciliation.py`)**: Recomputes department, tender, tax, gift card load, and shift cash totals from raw transactions using `decimal.Decimal` (`NUMERIC(12,2)`), checks hub EOD self-consistency, and diagnoses root causes automatically.
+3. **Responsive Web Frontend (`frontend/src/`)**: A React + TypeScript + Tailwind CSS single-page operations console designed for desktop and tablet viewports, with 4-second live polling and interactive workflows for all 6 modules.
+
+## 2. AI Approach & Deterministic Guardrails
+AI is used strictly where unstructured inputs exist, surrounded by deterministic Python verification:
+- **Module 5A (Supplier Invoice Capture)**: Uses Gemini multimodal vision (`temperature=0.0`, structured Pydantic `response_schema`, automatic function calling disabled, multi-model resilience chain) to extract raw printed text and numbers from text PDFs, scanned PDFs, and phone photos. **All arithmetic is performed and verified in Python** (`unit_cost = case_cost / units_per_case`, `expected_line_total = case_qty * case_cost`, `computed_total = subtotal + fees - discounts`). This immediately catches real document anomalies such as the handwritten `"3 rec'd"` case count on `GreenlineSupply_GHS-30418.jpg` (`3 × $25.20 = $75.60` vs. `$100.80` printed) and the `$10.00` total-due discrepancy on `CascadeBeverage_CBC-55190.pdf`. Catalog matching uses exact UPC lookup first, followed by abbreviation-expanded token + sequence similarity matching.
+- **Module 5B ("Ask Your Stores")**: The LLM never writes raw SQL. Instead, it routes user questions via a typed Pydantic tool-selection schema to five pre-validated Python query functions (`compare_department_sales`, `staff_exception_leaderboard`, `daily_store_performance`, `top_selling_items`, `reconciliation_discrepancies`) or `cannot_answer` for out-of-scope questions. Every number shown to the owner comes directly from the database query result table rendered beneath the answer.
+
+## 3. Hardest Problem & How We Solved It
+The hardest problem was **distinguishing five different root causes of end-of-day and shift discrepancies across dirty multi-format data without false positives**:
+1. **Hub internal math error (`BL01 2026-10-04`)**: Transactions and EOD component parts (`netSales + tax + giftCardLoads = $3,099.59`) matched, but the hub's stated `grandTotal` was `$3,109.59` (`+$10.00`).
+2. **Voided line counted by the hub (`BL01 2026-10-06`)**: Transaction `#101215` had a `$6.49` voided Dept 21 line that the hub erroneously included in Dept 21 and `netSales`.
+3. **Gift card load double-counted as sales (`BL02 2026-10-03`)**: A `$25.00` gift card load was erroneously added to `netSales` under Dept 90 by the hub.
+4. **Missing batches from quarantined files (`BL02 2026-10-07` & `BL01 2026-10-12`)**: Corrupted XML (`TLOG_BL02_000047.xml`) and a malformed integer cent field (`'extendedMinor': '4O5'` in `TLOG_BL01_000079.json`) caused missing transactions, requiring `Review required` status linked to the quarantined batch sequence.
+5. **Non-counting physical cash shortage (`BL02 2026-10-09 Shift 2`)**: All transaction and EOD totals matched, but physical drawer cash was short by `-$20.00` (`$245.75` counted vs. `$265.75` expected) on a shift with two `NO_SALE` drawer opens (`#501254`, `#501263`) by Staff `#302`.
+
+We solved this by building a rule-based diagnostic pass in `reconcile_store_day()` that cross-references voided line amounts, gift card loads, EOD component sums, shift cash flows, and adjacent quarantined batch sequence numbers to explain each discrepancy in plain English on screen.
+
+## 4. What We Would Do Next
+1. **Line-Level Partial Quarantine for v3 JSON**: Allow valid transactions inside a partially corrupted batch (like the 33 valid transactions in `TLOG_BL01_000079.json` alongside transaction `#102520`'s `'4O5'` typo) to be staged for one-click operator repair.
+2. **Role-Based Access & Per-Store Permissions**: Add JWT authentication restricting store managers to their assigned store while giving the owner cross-store price and reconciliation approval.
+3. **Automated New-Item Onboarding from Invoices**: Turn flagged new invoice lines (e.g., `Ginger Beer 12oz`, `POPCORN WHT CHEDDAR`, `CRM CHS 8Z`) into pre-filled `<Item action="add" .../>` change files with one click.

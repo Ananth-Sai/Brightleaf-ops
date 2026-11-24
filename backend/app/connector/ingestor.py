@@ -89,11 +89,7 @@ def ingest_single_file(db: Session, path: Path) -> str:
     ftype = detect_file_type(filename)
 
     # Check if this exact filename + hash was already processed
-    existing_log = (
-        db.query(ImportLog)
-        .filter_by(filename=filename, file_hash=fhash)
-        .first()
-    )
+    existing_log = db.query(ImportLog).filter_by(filename=filename, file_hash=fhash).first()
     if existing_log is not None:
         return "SKIPPED"
 
@@ -212,24 +208,15 @@ def _ingest_pricelist(db: Session, filename: str, fhash: str, content: str) -> s
 
 
 def _ingest_tlog(db: Session, filename: str, fhash: str, content: str) -> str:
-    batch = (
-        parse_tlog_json(content)
-        if filename.lower().endswith(".json")
-        else parse_tlog_xml(content)
-    )
+    batch = parse_tlog_json(content) if filename.lower().endswith(".json") else parse_tlog_xml(content)
 
     # Preload reference sets for unknown reference detection
-    known_devices = {
-        d.device_id for d in db.query(Device).filter_by(store_id=batch.store_id).all()
-    }
-    known_staff = {
-        s.staff_id for s in db.query(Staff).filter_by(store_id=batch.store_id).all()
-    } | {"0"}  # '0' is unattended self-checkout per spec
+    known_devices = {d.device_id for d in db.query(Device).filter_by(store_id=batch.store_id).all()}
+    known_staff = {s.staff_id for s in db.query(Staff).filter_by(store_id=batch.store_id).all()} | {
+        "0"
+    }  # '0' is unattended self-checkout per spec
     known_depts = {d.code for d in db.query(Department).all()}
-    known_items = {
-        (i.item_code, i.variant)
-        for i in db.query(Item).filter_by(store_id=batch.store_id).all()
-    }
+    known_items = {(i.item_code, i.variant) for i in db.query(Item).filter_by(store_id=batch.store_id).all()}
     known_accounts = {a.account_id for a in db.query(BusinessAccount).all()}
 
     accepted = 0
@@ -237,11 +224,7 @@ def _ingest_tlog(db: Session, filename: str, fhash: str, content: str) -> str:
     flagged_count = 0
 
     for ntx in batch.transactions:
-        exists = (
-            db.query(Transaction.id)
-            .filter_by(store_id=batch.store_id, seq=ntx.seq)
-            .first()
-        )
+        exists = db.query(Transaction.id).filter_by(store_id=batch.store_id, seq=ntx.seq).first()
         if exists is not None:
             duplicates += 1
             continue
@@ -433,11 +416,7 @@ def _ingest_tlog(db: Session, filename: str, fhash: str, content: str) -> str:
 
 
 def _ingest_shift(db: Session, filename: str, fhash: str, content: str) -> str:
-    shift = (
-        parse_shift_json(content)
-        if filename.lower().endswith(".json")
-        else parse_shift_xml(content)
-    )
+    shift = parse_shift_json(content) if filename.lower().endswith(".json") else parse_shift_xml(content)
     existing = (
         db.query(ShiftSummary)
         .filter_by(
@@ -487,16 +466,8 @@ def _ingest_shift(db: Session, filename: str, fhash: str, content: str) -> str:
 
 
 def _ingest_eod(db: Session, filename: str, fhash: str, content: str) -> str:
-    eod = (
-        parse_eod_json(content)
-        if filename.lower().endswith(".json")
-        else parse_eod_xml(content)
-    )
-    existing = (
-        db.query(EodSummary)
-        .filter_by(store_id=eod.store_id, business_date=eod.business_date)
-        .first()
-    )
+    eod = parse_eod_json(content) if filename.lower().endswith(".json") else parse_eod_xml(content)
+    existing = db.query(EodSummary).filter_by(store_id=eod.store_id, business_date=eod.business_date).first()
     if existing:
         existing.tx_count = eod.tx_count
         existing.net_sales = eod.net_sales
@@ -541,9 +512,7 @@ def _ingest_eod(db: Session, filename: str, fhash: str, content: str) -> str:
     return "PROCESSED" if acc else "DUPLICATE"
 
 
-def _ingest_ack_rej(
-    db: Session, filename: str, fhash: str, content: str, ftype: str
-) -> str:
+def _ingest_ack_rej(db: Session, filename: str, fhash: str, content: str, ftype: str) -> str:
     res = parse_ack_or_rej_xml(content)
     batch = db.get(PriceChangeBatch, res.change_id)
     if not batch:

@@ -34,14 +34,9 @@ def get_available_dates_and_stores(db: Session) -> dict:
     ]
     dates = [
         str(row[0])
-        for row in db.query(Transaction.business_date)
-        .distinct()
-        .order_by(Transaction.business_date.desc())
-        .all()
+        for row in db.query(Transaction.business_date).distinct().order_by(Transaction.business_date.desc()).all()
     ]
-    latest_import = (
-        db.query(func.max(ImportLog.imported_at)).scalar()
-    )
+    latest_import = db.query(func.max(ImportLog.imported_at)).scalar()
     return {
         "stores": stores,
         "business_dates": dates,
@@ -67,16 +62,10 @@ def get_daily_dashboard(db: Session, store_id: str, business_date: date) -> dict
         .all()
     )
 
-    staff_map = {
-        s.staff_id: s.name
-        for s in db.query(Staff).filter_by(store_id=store_id).all()
-    }
+    staff_map = {s.staff_id: s.name for s in db.query(Staff).filter_by(store_id=store_id).all()}
     staff_map["0"] = "Self-Checkout (Unattended)"
     dept_map = {d.code: d.name for d in db.query(Department).all()}
-    device_map = {
-        d.device_id: d.device_type
-        for d in db.query(Device).filter_by(store_id=store_id).all()
-    }
+    device_map = {d.device_id: d.device_type for d in db.query(Device).filter_by(store_id=store_id).all()}
 
     total_sales = Decimal("0.00")
     counter_sales = Decimal("0.00")
@@ -85,9 +74,7 @@ def get_daily_dashboard(db: Session, store_id: str, business_date: date) -> dict
     gift_card_loads = Decimal("0.00")
 
     hourly_sales: dict[int, Decimal] = {h: Decimal("0.00") for h in range(7, 22)}
-    tenders_agg: dict[str, dict[str, Decimal | int]] = defaultdict(
-        lambda: {"count": 0, "amount": Decimal("0.00")}
-    )
+    tenders_agg: dict[str, dict[str, Decimal | int]] = defaultdict(lambda: {"count": 0, "amount": Decimal("0.00")})
     depts_agg: dict[str, dict[str, Decimal | str]] = defaultdict(
         lambda: {"name": "", "qty": Decimal("0.000"), "amount": Decimal("0.00")}
     )
@@ -95,9 +82,7 @@ def get_daily_dashboard(db: Session, store_id: str, business_date: date) -> dict
 
     for tx in txs:
         staff_name = staff_map.get(tx.staff_id, f"Staff #{tx.staff_id}")
-        is_kiosk = tx.device_id.upper().startswith("K") or (
-            device_map.get(tx.device_id) == "SELF_CHECKOUT"
-        )
+        is_kiosk = tx.device_id.upper().startswith("K") or (device_map.get(tx.device_id) == "SELF_CHECKOUT")
 
         # Watch list events: cancelled tx, refund, no-sale, cash drop, or line voids
         if tx.status == "CANCELLED" and tx.tx_type in ("SALE", "REFUND"):
@@ -302,15 +287,9 @@ def search_transactions(
         if q.isdigit():
             query = query.filter(Transaction.seq == int(q))
         else:
-            query = query.filter(
-                Transaction.lines.any(TransactionLine.description.ilike(f"%{q}%"))
-            )
+            query = query.filter(Transaction.lines.any(TransactionLine.description.ilike(f"%{q}%")))
 
-    rows = (
-        query.order_by(Transaction.business_date.desc(), Transaction.seq.desc())
-        .limit(limit)
-        .all()
-    )
+    rows = query.order_by(Transaction.business_date.desc(), Transaction.seq.desc()).limit(limit).all()
     return [
         {
             "id": tx.id,
@@ -354,11 +333,7 @@ def get_transaction_detail(db: Session, store_id: str, seq: int) -> dict | None:
     if not tx:
         return None
 
-    flags = (
-        db.query(FlaggedRecord)
-        .filter_by(store_id=store_id, transaction_seq=seq)
-        .all()
-    )
+    flags = db.query(FlaggedRecord).filter_by(store_id=store_id, transaction_seq=seq).all()
     return {
         "id": tx.id,
         "store_id": tx.store_id,

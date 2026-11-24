@@ -22,22 +22,14 @@ def load_master_data(db: Session, data_dir: Path | None = None) -> dict[str, int
 
     with (base / "master" / "devices.csv").open(newline="", encoding="utf-8") as f:
         for row in csv.DictReader(f):
-            exists = (
-                db.query(Device)
-                .filter_by(store_id=row["store_id"], device_id=row["device_id"])
-                .first()
-            )
+            exists = db.query(Device).filter_by(store_id=row["store_id"], device_id=row["device_id"]).first()
             if not exists:
                 db.add(Device(**row))
                 counts["devices"] += 1
 
     with (base / "master" / "staff.csv").open(newline="", encoding="utf-8") as f:
         for row in csv.DictReader(f):
-            exists = (
-                db.query(Staff)
-                .filter_by(store_id=row["store_id"], staff_id=row["staff_id"])
-                .first()
-            )
+            exists = db.query(Staff).filter_by(store_id=row["store_id"], staff_id=row["staff_id"]).first()
             if not exists:
                 db.add(Staff(**row))
                 counts["staff"] += 1

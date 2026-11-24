@@ -75,9 +75,7 @@ class Department(Base):
 
 class Item(Base):
     __tablename__ = "items"
-    __table_args__ = (
-        UniqueConstraint("store_id", "item_code", "variant", name="uq_items_store_code_var"),
-    )
+    __table_args__ = (UniqueConstraint("store_id", "item_code", "variant", name="uq_items_store_code_var"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     store_id: Mapped[str] = mapped_column(ForeignKey("stores.store_id"), nullable=False)
@@ -226,9 +224,7 @@ class BusinessAccountCharge(Base):
 
 class ShiftSummary(Base):
     __tablename__ = "shift_summaries"
-    __table_args__ = (
-        UniqueConstraint("store_id", "business_date", "shift_no", name="uq_shift_store_date_no"),
-    )
+    __table_args__ = (UniqueConstraint("store_id", "business_date", "shift_no", name="uq_shift_store_date_no"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     store_id: Mapped[str] = mapped_column(ForeignKey("stores.store_id"), nullable=False)

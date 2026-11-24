@@ -17,11 +17,7 @@ from app.db.models import (
 )
 from app.db.seed import load_master_data
 
-DATA_DIR = (
-    Path(__file__).resolve().parents[3]
-    / "data_package-20261123T103445Z-1-001"
-    / "data_package"
-)
+DATA_DIR = Path(__file__).resolve().parents[3] / "data_package-20261123T103445Z-1-001" / "data_package"
 
 
 def make_db() -> Session:

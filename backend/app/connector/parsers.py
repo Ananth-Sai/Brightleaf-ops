@@ -166,14 +166,8 @@ def parse_tlog_xml(content: str) -> NormalizedBatch:
         tot_el = tx_el.find("Total")
         net_s = str_to_dec(tot_el.get("net", "0.00")) if tot_el is not None else Decimal("0.00")
         tax_t = str_to_dec(tot_el.get("tax", "0.00")) if tot_el is not None else Decimal("0.00")
-        gc_t = (
-            str_to_dec(tot_el.get("giftCardLoads", "0.00"))
-            if tot_el is not None
-            else Decimal("0.00")
-        )
-        grand_t = (
-            str_to_dec(tot_el.get("total", "0.00")) if tot_el is not None else Decimal("0.00")
-        )
+        gc_t = str_to_dec(tot_el.get("giftCardLoads", "0.00")) if tot_el is not None else Decimal("0.00")
+        grand_t = str_to_dec(tot_el.get("total", "0.00")) if tot_el is not None else Decimal("0.00")
 
         tx_list.append(
             NormalizedTransaction(
@@ -276,12 +270,8 @@ def parse_tlog_json(content: str) -> NormalizedBatch:
                 NormalizedTender(
                     tender_type=str(pm["method"]).upper(),
                     amount=minor_to_dec(pm["amountMinor"]),
-                    tendered=minor_to_dec(pm["tenderedMinor"])
-                    if pm.get("tenderedMinor") is not None
-                    else None,
-                    change=minor_to_dec(pm["changeMinor"])
-                    if pm.get("changeMinor") is not None
-                    else None,
+                    tendered=minor_to_dec(pm["tenderedMinor"]) if pm.get("tenderedMinor") is not None else None,
+                    change=minor_to_dec(pm["changeMinor"]) if pm.get("changeMinor") is not None else None,
                     card_type=pm.get("network"),
                     last4=pm.get("panSuffix") or pm.get("cardSuffix"),
                     auth_code=pm.get("approval"),
@@ -346,16 +336,8 @@ def parse_shift_xml(content: str) -> NormalizedShiftSummary:
     fmt = root.get("formatVersion", "2.1")
 
     cash_el = root.find("Cash")
-    opening_float = (
-        str_to_dec(cash_el.get("openingFloat", "0.00"))
-        if cash_el is not None
-        else Decimal("0.00")
-    )
-    counted_cash = (
-        str_to_dec(cash_el.get("countedCash", "0.00"))
-        if cash_el is not None
-        else Decimal("0.00")
-    )
+    opening_float = str_to_dec(cash_el.get("openingFloat", "0.00")) if cash_el is not None else Decimal("0.00")
+    counted_cash = str_to_dec(cash_el.get("countedCash", "0.00")) if cash_el is not None else Decimal("0.00")
 
     tenders = {
         el.attrib["type"].upper(): {
@@ -380,18 +362,12 @@ def parse_shift_xml(content: str) -> NormalizedShiftSummary:
         "tenders": tenders,
         "gift_cards": {
             "count": int(gc_el.get("loadCount", "0")) if gc_el is not None else 0,
-            "amount": str(str_to_dec(gc_el.get("loadAmount", "0.00")))
-            if gc_el is not None
-            else "0.00",
+            "amount": str(str_to_dec(gc_el.get("loadAmount", "0.00"))) if gc_el is not None else "0.00",
         },
         "cash_drops": {
             "count": int(drops_el.get("count", "0")) if drops_el is not None else 0,
-            "amount": str(str_to_dec(drops_el.get("amount", "0.00")))
-            if drops_el is not None
-            else "0.00",
-            "cancelled_count": int(drops_el.get("cancelledCount", "0"))
-            if drops_el is not None
-            else 0,
+            "amount": str(str_to_dec(drops_el.get("amount", "0.00"))) if drops_el is not None else "0.00",
+            "cancelled_count": int(drops_el.get("cancelledCount", "0")) if drops_el is not None else 0,
         },
         "exceptions": dict(exc_el.attrib) if exc_el is not None else {},
         "account_charges": charges,
@@ -514,18 +490,12 @@ def parse_eod_xml(content: str) -> NormalizedEodSummary:
         "tenders": tenders,
         "gift_cards": {
             "count": int(gc_el.get("loadCount", "0")) if gc_el is not None else 0,
-            "amount": str(str_to_dec(gc_el.get("loadAmount", "0.00")))
-            if gc_el is not None
-            else "0.00",
+            "amount": str(str_to_dec(gc_el.get("loadAmount", "0.00"))) if gc_el is not None else "0.00",
         },
         "cash_drops": {
             "count": int(drops_el.get("count", "0")) if drops_el is not None else 0,
-            "amount": str(str_to_dec(drops_el.get("amount", "0.00")))
-            if drops_el is not None
-            else "0.00",
-            "cancelled_count": int(drops_el.get("cancelledCount", "0"))
-            if drops_el is not None
-            else 0,
+            "amount": str(str_to_dec(drops_el.get("amount", "0.00"))) if drops_el is not None else "0.00",
+            "cancelled_count": int(drops_el.get("cancelledCount", "0")) if drops_el is not None else 0,
         },
         "exceptions": dict(exc_el.attrib) if exc_el is not None else {},
         "account_charges": charges,

@@ -39,14 +39,11 @@ def list_catalog_items(
         query = query.filter(Item.active.is_(True))
     if search_q:
         q = f"%{search_q.strip()}%"
-        query = query.filter(
-            (Item.description.ilike(q)) | (Item.item_code.ilike(q))
-        )
+        query = query.filter((Item.description.ilike(q)) | (Item.item_code.ilike(q)))
 
     depts = {d.code: d.name for d in db.query(Department).all()}
     tax_groups = {
-        t.code: {"rate_percent": str(t.rate_percent), "description": t.description}
-        for t in db.query(TaxGroup).all()
+        t.code: {"rate_percent": str(t.rate_percent), "description": t.description} for t in db.query(TaxGroup).all()
     }
     rows = query.order_by(Item.dept_code, Item.item_code, Item.variant).all()
 
@@ -56,9 +53,7 @@ def list_catalog_items(
             {"code": code, "name": name}
             for code, name in sorted(depts.items(), key=lambda kv: int(kv[0]) if kv[0].isdigit() else 999)
         ],
-        "tax_groups": [
-            {"code": code, **info} for code, info in sorted(tax_groups.items())
-        ],
+        "tax_groups": [{"code": code, **info} for code, info in sorted(tax_groups.items())],
         "items": [
             {
                 "id": it.id,
@@ -137,11 +132,7 @@ def next_change_id(db: Session) -> str:
     """Generate a unique, monotonic changeId (CHG-YYYYMMDD-NNNN)."""
     today_str = datetime.now(UTC).strftime("%Y%m%d")
     prefix = f"CHG-{today_str}-"
-    existing = (
-        db.query(PriceChangeBatch.change_id)
-        .filter(PriceChangeBatch.change_id.like(f"{prefix}%"))
-        .all()
-    )
+    existing = db.query(PriceChangeBatch.change_id).filter(PriceChangeBatch.change_id.like(f"{prefix}%")).all()
     max_seq = 0
     for (cid,) in existing:
         tail = cid.split("-")[-1]
@@ -227,11 +218,7 @@ def submit_price_change_batch(
         ET.SubElement(items_el, "Item", xml_attrs)
 
         if old_p is None:
-            cat_item = (
-                db.query(Item)
-                .filter_by(store_id=store_id, item_code=code, variant=variant or "000")
-                .first()
-            )
+            cat_item = db.query(Item).filter_by(store_id=store_id, item_code=code, variant=variant or "000").first()
             if cat_item:
                 old_p = cat_item.price
 
@@ -268,10 +255,7 @@ def submit_price_change_batch(
 
 def get_price_change_batch(db: Session, change_id: str) -> dict:
     batch = (
-        db.query(PriceChangeBatch)
-        .options(joinedload(PriceChangeBatch.items))
-        .filter_by(change_id=change_id)
-        .first()
+        db.query(PriceChangeBatch).options(joinedload(PriceChangeBatch.items)).filter_by(change_id=change_id).first()
     )
     if not batch:
         raise ValueError(f"Batch {change_id} not found")
@@ -318,9 +302,7 @@ def _serialize_batch(batch: PriceChangeBatch) -> dict:
     }
 
 
-def list_business_accounts_with_statements(
-    db: Session, month: str = "2026-10"
-) -> list[dict]:
+def list_business_accounts_with_statements(db: Session, month: str = "2026-10") -> list[dict]:
     """Return all business accounts with their charges, payments, and monthly statements."""
     accounts = db.query(BusinessAccount).order_by(BusinessAccount.account_id).all()
     results: list[dict] = []
@@ -339,9 +321,7 @@ def list_business_accounts_with_statements(
         tx_seq_map = (
             {
                 row.id: row.seq
-                for row in db.query(Transaction.id, Transaction.seq)
-                .filter(Transaction.id.in_(tx_ids))
-                .all()
+                for row in db.query(Transaction.id, Transaction.seq).filter(Transaction.id.in_(tx_ids)).all()
             }
             if tx_ids
             else {}

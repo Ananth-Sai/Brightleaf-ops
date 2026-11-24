@@ -26,11 +26,7 @@ from app.db.models import (
 
 def reconcile_store_day(db: Session, store_id: str, business_date: date) -> dict:
     """Reconcile a store's transactions against its EOD and SHIFT summaries."""
-    eod = (
-        db.query(EodSummary)
-        .filter_by(store_id=store_id, business_date=business_date)
-        .first()
-    )
+    eod = db.query(EodSummary).filter_by(store_id=store_id, business_date=business_date).first()
     shifts = (
         db.query(ShiftSummary)
         .filter_by(store_id=store_id, business_date=business_date)
@@ -139,9 +135,7 @@ def reconcile_store_day(db: Session, store_id: str, business_date: date) -> dict
     eod_tender_sum = sum((Decimal(v["amount"]) for v in eod_tenders_raw.values()), Decimal("0.00"))
 
     internal_consistent = (
-        eod_parts_sum == eod.grand_total
-        and eod_dept_sum == eod.net_sales
-        and eod_tender_sum == eod.grand_total
+        eod_parts_sum == eod.grand_total and eod_dept_sum == eod.net_sales and eod_tender_sum == eod.grand_total
     )
 
     if eod_parts_sum != eod.grand_total:
@@ -205,9 +199,7 @@ def reconcile_store_day(db: Session, store_id: str, business_date: date) -> dict
                     f"Voided line in transaction #{seq_no} ({v_desc}, ${v_amt}) was counted by "
                     "the hub's EOD summary but excluded from computed net sales."
                 )
-                explanations.append(
-                    f"Department {dcode} ({dname}) mismatch (+${diff}): {note}"
-                )
+                explanations.append(f"Department {dcode} ({dname}) mismatch (+${diff}): {note}")
             elif dcode == "90" and diff == comp_gc:
                 note = "Gift card load erroneously reported by hub as Department 90 sales."
         dept_lines.append(
@@ -225,11 +217,7 @@ def reconcile_store_day(db: Session, store_id: str, business_date: date) -> dict
     tender_lines: list[dict] = []
     for ttype in all_tenders:
         cmp_val = comp_tenders.get(ttype, Decimal("0.00"))
-        rep_val = (
-            Decimal(eod_tenders_raw[ttype]["amount"])
-            if ttype in eod_tenders_raw
-            else Decimal("0.00")
-        )
+        rep_val = Decimal(eod_tenders_raw[ttype]["amount"]) if ttype in eod_tenders_raw else Decimal("0.00")
         diff = rep_val - cmp_val
         tender_lines.append(
             make_line(
@@ -245,11 +233,7 @@ def reconcile_store_day(db: Session, store_id: str, business_date: date) -> dict
     tax_lines: list[dict] = []
     for tcode in all_taxes:
         cmp_val = comp_taxes_by_group.get(tcode, Decimal("0.00"))
-        rep_val = (
-            Decimal(eod_taxes_raw[tcode]["amount"])
-            if tcode in eod_taxes_raw
-            else Decimal("0.00")
-        )
+        rep_val = Decimal(eod_taxes_raw[tcode]["amount"]) if tcode in eod_taxes_raw else Decimal("0.00")
         diff = rep_val - cmp_val
         tax_lines.append(
             make_line(
@@ -334,9 +318,7 @@ def _reconcile_shifts(
 ) -> list[dict]:
     results: list[dict] = []
     for sh in shifts:
-        shift_txs = [
-            t for t in txs if t.shift == sh.shift_no and t.status == "COMPLETED"
-        ]
+        shift_txs = [t for t in txs if t.shift == sh.shift_no and t.status == "COMPLETED"]
         cash_sales = Decimal("0.00")
         cash_refunds = Decimal("0.00")
         cash_drops = Decimal("0.00")
@@ -433,9 +415,7 @@ def _find_quarantined_for_store_date(
 
 def list_reconciliation_overview(db: Session, store_id: str | None = None) -> list[dict]:
     """Return reconciliation status across all business dates for quick navigation."""
-    query = db.query(EodSummary).order_by(
-        EodSummary.business_date.desc(), EodSummary.store_id
-    )
+    query = db.query(EodSummary).order_by(EodSummary.business_date.desc(), EodSummary.store_id)
     if store_id:
         query = query.filter_by(store_id=store_id)
 
