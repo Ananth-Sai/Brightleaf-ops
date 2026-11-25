@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import shutil
+import sys
 import tempfile
 from datetime import date
 from decimal import Decimal
@@ -41,6 +42,10 @@ from app.services.reconciliation import (
     list_reconciliation_overview,
     reconcile_store_day,
 )
+
+ROOT_DIR = Path(__file__).resolve().parents[3]
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
 
 router = APIRouter(prefix="/api")
 

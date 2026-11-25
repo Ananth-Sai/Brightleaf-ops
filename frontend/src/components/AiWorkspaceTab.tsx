@@ -88,6 +88,14 @@ export const AiWorkspaceTab: React.FC<AiWorkspaceTabProps> = ({ storeId }) => {
     );
     const fees = Number(extracted.fees) || 0;
     const disc = Number(extracted.discounts) || 0;
+    const newWarnings: string[] = [];
+    nextLines.forEach((l) => {
+      if (!l.line_math_valid) {
+        newWarnings.push(
+          `Line ${l.line_no} (${l.description}): ${Number(l.case_qty)} cases × $${l.case_cost} = $${l.expected_line_total}, but line total is $${l.printed_line_total}.`
+        );
+      }
+    });
     setExtracted({
       ...extracted,
       lines: nextLines,
@@ -95,7 +103,8 @@ export const AiWorkspaceTab: React.FC<AiWorkspaceTabProps> = ({ storeId }) => {
       printed_subtotal: newSub.toFixed(2),
       computed_invoice_total: (newSub + fees - disc).toFixed(2),
       printed_invoice_total: (newSub + fees - disc).toFixed(2),
-      math_valid: nextLines.every((l) => l.line_math_valid),
+      math_valid: newWarnings.length === 0,
+      math_warnings: newWarnings,
     });
   };
 
@@ -225,7 +234,10 @@ export const AiWorkspaceTab: React.FC<AiWorkspaceTabProps> = ({ storeId }) => {
       <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-slate-200 rounded-lg p-3 shadow-sm">
         <div className="flex items-center gap-2 text-xs">
           <button
-            onClick={() => setSection("invoice")}
+            onClick={() => {
+              setSection("invoice");
+              setErrorMsg(null);
+            }}
             className={`px-3 py-1.5 rounded-md font-medium transition-colors ${
               section === "invoice"
                 ? "bg-teal-700 text-white"
@@ -235,7 +247,10 @@ export const AiWorkspaceTab: React.FC<AiWorkspaceTabProps> = ({ storeId }) => {
             5A. Supplier Invoice Capture & Margin Calculator
           </button>
           <button
-            onClick={() => setSection("ask")}
+            onClick={() => {
+              setSection("ask");
+              setErrorMsg(null);
+            }}
             className={`px-3 py-1.5 rounded-md font-medium transition-colors ${
               section === "ask"
                 ? "bg-teal-700 text-white"
@@ -245,7 +260,10 @@ export const AiWorkspaceTab: React.FC<AiWorkspaceTabProps> = ({ storeId }) => {
             5B. Ask Your Stores (Safe Query Tools)
           </button>
           <button
-            onClick={() => setSection("eval")}
+            onClick={() => {
+              setSection("eval");
+              setErrorMsg(null);
+            }}
             className={`px-3 py-1.5 rounded-md font-medium transition-colors ${
               section === "eval"
                 ? "bg-teal-700 text-white"
@@ -656,8 +674,12 @@ export const AiWorkspaceTab: React.FC<AiWorkspaceTabProps> = ({ storeId }) => {
               {presets.map((p) => (
                 <button
                   key={p}
-                  onClick={() => handleAskQuestion(p)}
-                  className="text-xs px-2.5 py-1.5 rounded-md border border-slate-200 bg-slate-50 hover:border-teal-700 hover:bg-teal-50/40 text-slate-700 transition-colors"
+                  onClick={() => setQuestion(p)}
+                  className={`text-xs px-2.5 py-1.5 rounded-md border transition-colors ${
+                    question === p
+                      ? "border-teal-700 bg-teal-50 text-teal-900 font-semibold"
+                      : "border-slate-200 bg-slate-50 hover:border-teal-700 hover:bg-teal-50/40 text-slate-700"
+                  }`}
                 >
                   {p}
                 </button>

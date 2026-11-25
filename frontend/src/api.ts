@@ -1,5 +1,16 @@
 const API_BASE = "/api";
 
+async function parseErrorResponse(res: Response): Promise<string> {
+  const raw = await res.text();
+  if (!raw) return `HTTP ${res.status}`;
+  try {
+    const errJson = JSON.parse(raw);
+    return errJson.detail || raw;
+  } catch {
+    return raw;
+  }
+}
+
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
     headers: {
@@ -9,13 +20,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
     ...options,
   });
   if (!res.ok) {
-    let detail = `HTTP ${res.status}`;
-    try {
-      const errJson = await res.json();
-      detail = errJson.detail || JSON.stringify(errJson);
-    } catch {
-      detail = await res.text();
-    }
+    const detail = await parseErrorResponse(res);
     throw new Error(detail);
   }
   return res.json() as Promise<T>;
@@ -24,7 +29,9 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 export const api = {
   getMeta: () => request<any>("/meta"),
   getDashboard: (storeId: string, businessDate: string) =>
-    request<any>(`/dashboard?store_id=${encodeURIComponent(storeId)}&business_date=${encodeURIComponent(businessDate)}`),
+    request<any>(
+      `/dashboard?store_id=${encodeURIComponent(storeId)}&business_date=${encodeURIComponent(businessDate)}`
+    ),
   getTransactions: (params: Record<string, string>) => {
     const qs = new URLSearchParams(
       Object.entries(params).filter(([, v]) => v !== "" && v !== undefined)
@@ -34,9 +41,13 @@ export const api = {
   getTransactionDetail: (storeId: string, seq: number) =>
     request<any>(`/transactions/${encodeURIComponent(storeId)}/${seq}`),
   getReconciliationOverview: (storeId?: string) =>
-    request<any[]>(`/reconciliation${storeId ? `?store_id=${encodeURIComponent(storeId)}` : ""}`),
+    request<any[]>(
+      `/reconciliation${storeId ? `?store_id=${encodeURIComponent(storeId)}` : ""}`
+    ),
   getReconciliationDetail: (storeId: string, businessDate: string) =>
-    request<any>(`/reconciliation/${encodeURIComponent(storeId)}/${encodeURIComponent(businessDate)}`),
+    request<any>(
+      `/reconciliation/${encodeURIComponent(storeId)}/${encodeURIComponent(businessDate)}`
+    ),
   getImports: () => request<any>("/imports"),
   getCatalog: (params: Record<string, string>) => {
     const qs = new URLSearchParams(
@@ -65,7 +76,9 @@ export const api = {
       body: JSON.stringify(body),
     }),
   getPriceChanges: (storeId?: string) =>
-    request<any[]>(`/prices/changes${storeId ? `?store_id=${encodeURIComponent(storeId)}` : ""}`),
+    request<any[]>(
+      `/prices/changes${storeId ? `?store_id=${encodeURIComponent(storeId)}` : ""}`
+    ),
   getBusinessAccounts: (month = "2026-10") =>
     request<any[]>(`/business-accounts?month=${encodeURIComponent(month)}`),
   getSampleInvoices: () => request<any[]>("/invoices/samples"),
@@ -78,7 +91,11 @@ export const api = {
       method: "POST",
       body: JSON.stringify(body),
     }),
-  uploadInvoice: async (file: File, storeId: string, targetMarginPct: string) => {
+  uploadInvoice: async (
+    file: File,
+    storeId: string,
+    targetMarginPct: string
+  ) => {
     const form = new FormData();
     form.append("file", file);
     form.append("store_id", storeId);
@@ -88,8 +105,8 @@ export const api = {
       body: form,
     });
     if (!res.ok) {
-      const err = await res.json().catch(() => ({ detail: res.statusText }));
-      throw new Error(err.detail || "Invoice upload failed");
+      const detail = await parseErrorResponse(res);
+      throw new Error(detail);
     }
     return res.json();
   },

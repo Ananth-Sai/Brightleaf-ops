@@ -22,8 +22,16 @@ export default function App() {
   const [dashboardData, setDashboardData] = useState<any | null>(null);
   const [loadingDash, setLoadingDash] = useState(false);
   const [autoRefresh, setAutoRefresh] = useState(true);
+  const [theme, setTheme] = useState<"light" | "dark">(() =>
+    localStorage.getItem("brightleaf_theme") === "dark" ? "dark" : "light"
+  );
   const [simNotice, setSimNotice] = useState<string | null>(null);
   const [simBusy, setSimBusy] = useState(false);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", theme === "dark");
+    localStorage.setItem("brightleaf_theme", theme);
+  }, [theme]);
 
   // Cross-tab transaction inspection
   const [inspectedTx, setInspectedTx] = useState<{
@@ -208,6 +216,23 @@ export default function App() {
                 }`}
               />
               <span>{autoRefresh ? "Live Sync ON" : "Live Sync Paused"}</span>
+            </button>
+
+            <button
+              onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border bg-slate-800 border-slate-700 hover:border-teal-500 text-slate-100 font-medium transition-colors"
+              title="Switch between Light and Dark theme"
+            >
+              {theme === "dark" ? (
+                <svg className="w-3.5 h-3.5 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 3v1m0 16v1m8.66-13.66l-.7.7M4.04 19.96l-.7.7M21 12h-1M4 12H3m16.66 7.66l-.7-.7M4.04 4.04l-.7-.7M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+                </svg>
+              ) : (
+                <svg className="w-3.5 h-3.5 text-teal-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+                </svg>
+              )}
+              <span>{theme === "dark" ? "Light Theme" : "Dark Theme"}</span>
             </button>
           </div>
         </div>

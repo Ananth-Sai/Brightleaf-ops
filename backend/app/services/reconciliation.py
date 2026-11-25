@@ -60,14 +60,8 @@ def reconcile_store_day(db: Session, store_id: str, business_date: date) -> dict
         if txs
         else []
     )
-    non_item_flags = [
-        f
-        for f in flagged_records
-        if f.entity_type in ("DEPARTMENT", "DEVICE", "STAFF", "ACCOUNT")
-    ]
-    flagged_depts = {
-        f.reference_value for f in non_item_flags if f.entity_type == "DEPARTMENT"
-    }
+    non_item_flags = [f for f in flagged_records if f.entity_type in ("DEPARTMENT", "DEVICE", "STAFF", "ACCOUNT")]
+    flagged_depts = {f.reference_value for f in non_item_flags if f.entity_type == "DEPARTMENT"}
 
     # Recompute exact totals from completed SALE and REFUND transactions
     comp_tx_count = 0

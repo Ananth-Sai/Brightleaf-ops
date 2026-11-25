@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session, joinedload
 
 from app.config import settings
-from app.db.models import Department, Staff, Transaction
+from app.db.models import BusinessAccount, Department, Device, Item, Staff, Store, Transaction
 from app.services.reconciliation import list_reconciliation_overview
 
 
@@ -29,11 +29,16 @@ class QueryToolCallSchema(BaseModel):
         "daily_store_performance",
         "top_selling_items",
         "reconciliation_discrepancies",
+        "store_directory_and_roster",
         "cannot_answer",
     ] = Field(description="Which safe query tool to invoke.")
     store_id: Literal["BL01", "BL02", "ALL"] = Field(
         default="ALL",
         description="Store filter: BL01 (Riverside), BL02 (Old Town), or ALL.",
+    )
+    directory_entity: Literal["STAFF", "DEVICES", "ACCOUNTS", "STORES", "ITEMS"] | None = Field(
+        default=None,
+        description="Entity to list or count when tool_name='store_directory_and_roster'.",
     )
     department_query: str | None = Field(
         default=None,
@@ -83,7 +88,10 @@ ROUTER_SYSTEM_PROMPT = (
     "3. Daily sales, counter vs self-checkout, or overall store totals -> 'daily_store_performance'.\n"
     "4. Top/best selling items or products -> 'top_selling_items'.\n"
     "5. Reconciliation mismatches, cash shortages, or EOD discrepancies -> 'reconciliation_discrepancies'.\n"
-    "6. Anything NOT in the dataset (weather, customer ages, online orders, employee wages, rent, "
+    "6. Questions asking how many or who are the staff members/employees/cashiers, registers/devices/kiosks, "
+    "business accounts, stores, or price list catalog items -> 'store_directory_and_roster' with directory_entity "
+    "set to 'STAFF', 'DEVICES', 'ACCOUNTS', 'STORES', or 'ITEMS'.\n"
+    "7. Anything NOT in the dataset (weather, customer ages, online orders, employee wages/pay rates, rent, "
     "dates outside Oct 2026) -> 'cannot_answer' and explain why in cannot_answer_reason.\n"
 )
 
@@ -164,7 +172,7 @@ def _fallback_heuristic_router(question: str) -> QueryToolCallSchema:
             ),
         )
 
-    if any(k in q for k in ("void", "no-sale", "no sale", "refund", "cancel", "staff", "cashier", "who had")):
+    if any(k in q for k in ("void", "no-sale", "no sale", "refund", "cancel", "who had")):
         ev: Literal["LINE_VOID", "NO_SALE", "REFUND", "CANCELLED_TX"] = "LINE_VOID"
         if "no-sale" in q or "no sale" in q or "drawer" in q:
             ev = "NO_SALE"
@@ -179,6 +187,39 @@ def _fallback_heuristic_router(question: str) -> QueryToolCallSchema:
             period1_start="2026-10-01",
             period1_end="2026-10-14",
             period2_end="2026-10-14",
+        )
+
+    if any(
+        k in q
+        for k in (
+            "staff",
+            "employee",
+            "cashier",
+            "roster",
+            "who works",
+            "device",
+            "register",
+            "kiosk",
+            "business account",
+            "account",
+            "how many store",
+            "price list",
+            "catalog",
+        )
+    ):
+        ent: Literal["STAFF", "DEVICES", "ACCOUNTS", "STORES", "ITEMS"] = "STAFF"
+        if any(w in q for w in ("device", "register", "kiosk")):
+            ent = "DEVICES"
+        elif "account" in q:
+            ent = "ACCOUNTS"
+        elif "price list" in q or "catalog" in q or "how many item" in q:
+            ent = "ITEMS"
+        elif "how many store" in q or "which store" in q:
+            ent = "STORES"
+        return QueryToolCallSchema(
+            tool_name="store_directory_and_roster",
+            store_id=store_id,
+            directory_entity=ent,
         )
 
     if any(k in q for k in ("mismatch", "reconcil", "discrepanc", "short", "eod", "counted")):
@@ -269,7 +310,121 @@ def ask_stores_question(db: Session, question: str) -> dict:
         return _exec_top_selling_items(db, question, plan, store_filter, model_used)
     if plan.tool_name == "reconciliation_discrepancies":
         return _exec_reconciliation_discrepancies(db, question, plan, store_filter, model_used)
+    if plan.tool_name == "store_directory_and_roster":
+        return _exec_store_directory_and_roster(db, question, plan, store_filter, model_used)
     return _exec_daily_store_performance(db, question, plan, store_filter, model_used)
+
+
+def _exec_store_directory_and_roster(
+    db: Session,
+    question: str,
+    plan: QueryToolCallSchema,
+    store_filter: str | None,
+    model_used: str,
+) -> dict:
+    entity = plan.directory_entity or "STAFF"
+    q_low = question.lower()
+    if any(w in q_low for w in ("device", "register", "kiosk")):
+        entity = "DEVICES"
+    elif "account" in q_low:
+        entity = "ACCOUNTS"
+    elif "price list" in q_low or "catalog" in q_low:
+        entity = "ITEMS"
+
+    if entity == "DEVICES":
+        q = db.query(Device).order_by(Device.store_id, Device.device_id)
+        if store_filter:
+            q = q.filter(Device.store_id == store_filter)
+        rows = [
+            {
+                "store_id": d.store_id,
+                "device_id": d.device_id,
+                "device_type": d.device_type,
+                "display_name": d.display_name,
+            }
+            for d in q.all()
+        ]
+        answer = f"Found {len(rows)} device(s)/register(s) for {store_filter or 'all stores (BL01 & BL02)'}."
+    elif entity == "ACCOUNTS":
+        q = db.query(BusinessAccount).order_by(BusinessAccount.account_id)
+        if store_filter:
+            q = q.filter(BusinessAccount.home_store == store_filter)
+        rows = [
+            {
+                "account_id": a.account_id,
+                "business_name": a.business_name,
+                "home_store": a.home_store,
+                "credit_limit": f"${a.credit_limit:.2f}",
+                "terms": a.terms,
+                "status": a.status,
+            }
+            for a in q.all()
+        ]
+        answer = f"Found {len(rows)} business account(s) for {store_filter or 'all stores (BL01 & BL02)'}."
+    elif entity == "ITEMS":
+        q = db.query(Item).order_by(Item.store_id, Item.dept_code, Item.item_code)
+        if store_filter:
+            q = q.filter(Item.store_id == store_filter)
+        items_all = q.all()
+        rows = [
+            {
+                "store_id": it.store_id,
+                "item_code": it.item_code,
+                "variant": it.variant,
+                "description": it.description,
+                "dept_code": it.dept_code,
+                "price": f"${it.price:.2f}",
+                "tax_group": it.tax_group_code,
+            }
+            for it in items_all[:25]
+        ]
+        answer = (
+            f"There are {len(items_all)} catalog item(s) in "
+            f"{store_filter or 'both stores'} (showing first {len(rows)})."
+        )
+    elif entity == "STORES":
+        rows = [
+            {
+                "store_id": s.store_id,
+                "store_name": s.store_name,
+                "address": s.address,
+                "city": s.city,
+                "state": s.state,
+            }
+            for s in db.query(Store).order_by(Store.store_id).all()
+        ]
+        store_labels = ", ".join(
+            f"{r['store_id']} ({r['store_name']})" for r in rows
+        )
+        answer = f"Brightleaf Market operates {len(rows)} stores: {store_labels}."
+    else:
+        q = db.query(Staff).order_by(Staff.store_id, Staff.staff_id)
+        if store_filter:
+            q = q.filter(Staff.store_id == store_filter)
+        rows = [
+            {
+                "store_id": s.store_id,
+                "staff_id": s.staff_id,
+                "name": s.name,
+                "role": s.role,
+            }
+            for s in q.all()
+        ]
+        names = ", ".join(f"{r['name']} (#{r['staff_id']}, {r['role']})" for r in rows)
+        answer = f"There are {len(rows)} staff member(s) in {store_filter or 'all stores (BL01 & BL02)'}: {names}."
+
+    params = {"entity": entity, "store_id": store_filter or "ALL"}
+    return {
+        "question": question,
+        "answerable": True,
+        "answer": answer,
+        "tool_name": "store_directory_and_roster",
+        "parameters": params,
+        "query_description": f"store_directory_and_roster(entity={entity}, store={params['store_id']})",
+        "columns": list(rows[0].keys()) if rows else [],
+        "rows": rows,
+        "model_used": model_used,
+    }
 
 
 def _resolve_dept(db: Session, dept_query: str | None) -> tuple[str | None, str]:

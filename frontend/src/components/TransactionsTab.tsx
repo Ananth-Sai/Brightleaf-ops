@@ -52,11 +52,28 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({
     setStoreId(defaultStoreId);
     setStartDate(defaultDate);
     setEndDate(defaultDate);
+    setDetail(null);
+    api
+      .getTransactions({
+        store_id: defaultStoreId,
+        start_date: defaultDate,
+        end_date: defaultDate,
+        dept_code: deptCode,
+        tender_type: tenderType,
+        event_type: eventType,
+        search_q: searchQ,
+        flagged_only: flaggedOnly ? "true" : "",
+        limit: "150",
+      })
+      .then(setRows)
+      .catch(() => {});
   }, [defaultStoreId, defaultDate]);
 
-  useEffect(() => {
-    loadTransactions();
-  }, [storeId, startDate, endDate, deptCode, tenderType, eventType, flaggedOnly]);
+  const handleManualSearch = async () => {
+    setDetail(null);
+    onClearInspected();
+    await loadTransactions();
+  };
 
   useEffect(() => {
     if (inspectedTx) {
@@ -178,7 +195,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({
               placeholder="e.g. 101215 or Latte"
               value={searchQ}
               onChange={(e) => setSearchQ(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && loadTransactions()}
+              onKeyDown={(e) => e.key === "Enter" && handleManualSearch()}
               className="w-full border border-slate-300 rounded-md px-2.5 py-1.5"
             />
           </div>
@@ -193,7 +210,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({
               <span>Flagged</span>
             </label>
             <button
-              onClick={loadTransactions}
+              onClick={handleManualSearch}
               disabled={loading}
               className="ml-auto px-3 py-1.5 rounded-md bg-teal-700 hover:bg-teal-600 text-white font-medium disabled:opacity-50"
             >

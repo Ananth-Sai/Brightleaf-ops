@@ -145,3 +145,25 @@ def test_fastapi_endpoints() -> None:
         r_samples = client.get("/api/invoices/samples")
         assert r_samples.status_code == 200
         assert len(r_samples.json()) == 6
+
+        r_sim_dup = client.post(
+            "/api/simulator/action",
+            json={"action": "re_emit", "store_id": "BL01", "filename": "TLOG_BL01_000001.xml"},
+        )
+        assert r_sim_dup.status_code == 200
+        assert r_sim_dup.json()["ingest_result"] in ("DUPLICATE", "SKIPPED")
+
+        r_sim_dam = client.post(
+            "/api/simulator/action",
+            json={"action": "emit_damaged", "store_id": "BL01"},
+        )
+        assert r_sim_dam.status_code == 200
+        assert r_sim_dam.json()["ingest_result"] in ("QUARANTINED", "SKIPPED")
+
+        r_ask_staff = client.post(
+            "/api/ai/ask",
+            json={"question": "how many staff members are there in bl01?"},
+        )
+        assert r_ask_staff.status_code == 200
+        assert r_ask_staff.json()["answerable"] is True
+        assert len(r_ask_staff.json()["rows"]) == 4

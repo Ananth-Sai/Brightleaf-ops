@@ -70,7 +70,7 @@ export const PricingAccountsTab: React.FC<PricingAccountsTabProps> = ({
     loadCatalog();
     loadBatches();
     loadAccounts();
-  }, [storeId, deptFilter, taxFilter]);
+  }, [storeId]);
 
   const handlePreviewBulk = async () => {
     const res = await api.previewBulkPrices({
